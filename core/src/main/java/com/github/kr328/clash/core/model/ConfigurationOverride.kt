@@ -59,6 +59,12 @@ data class ConfigurationOverride(
     @SerialName("append-proxies")
     var appendProxies: List<TailscaleProxy>? = null,
 
+    @SerialName("append-proxy-groups")
+    var appendProxyGroups: List<TailscaleProxyGroup>? = null,
+
+    @SerialName("prepend-rules")
+    var prependRules: List<String>? = null,
+
     @SerialName("unified-delay")
     var unifiedDelay: Boolean? = null,
 
@@ -293,6 +299,23 @@ data class ConfigurationOverride(
 
         @SerialName("exit-node-allow-lan-access")
         var exitNodeAllowLanAccess: Boolean? = null,
+    )
+
+    /**
+     * A proxy-group appended on top of the subscription groups. Field names
+     * match mihomo's proxy-group entry keys. Only the subset needed for a
+     * Tailscale select group is exposed (name / type / proxies list).
+     */
+    @Serializable
+    data class TailscaleProxyGroup(
+        @SerialName("name")
+        var name: String,
+
+        @SerialName("type")
+        val type: String = "select",
+
+        @SerialName("proxies")
+        var proxies: List<String> = emptyList(),
     )
 
     override fun writeToParcel(parcel: Parcel, flags: Int) {
