@@ -66,11 +66,17 @@ object TailscaleSerializer : KSerializer<ConfigurationOverride.Tailscale> {
             }
             map["append-proxy-groups"] = buildJsonArray { add(group) }
 
+            // Tailscale allocates node IPs from the CGNAT range 100.64.0.0/10,
+            // which is the same for every tailnet. Default to it when the user
+            // has not configured custom IP CIDRs so tailnet IPs just work.
+            val effectiveIps = value.ipCidrs?.takeIf { it.isNotEmpty() }
+                ?: listOf("100.64.0.0/10")
+
             val rules = buildJsonArray {
                 value.domainSuffixes?.forEach {
                     add(JsonPrimitive("DOMAIN-SUFFIX,$it,$groupName"))
                 }
-                value.ipCidrs?.forEach {
+                effectiveIps.forEach {
                     add(JsonPrimitive("IP-CIDR,$it,$groupName,no-resolve"))
                 }
             }
