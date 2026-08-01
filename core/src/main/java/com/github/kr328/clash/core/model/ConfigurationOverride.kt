@@ -56,6 +56,9 @@ data class ConfigurationOverride(
     @SerialName("hosts")
     var hosts: Map<String, String>? = null,
 
+    @SerialName("append-proxies")
+    var appendProxies: List<TailscaleProxy>? = null,
+
     @SerialName("unified-delay")
     var unifiedDelay: Boolean? = null,
 
@@ -249,7 +252,51 @@ data class ConfigurationOverride(
         var overrideDestination: Boolean? = null,
     )
 
+    /**
+     * A tailscale outbound proxy appended on top of the subscription proxies.
+     *
+     * Field names match mihomo's `proxies` entry keys (see TailscaleOption in
+     * adapter/outbound/tailscale.go). Only string and boolean values are used,
+     * so no polymorphic serialization is needed.
+     */
+    @Serializable
+    data class TailscaleProxy(
+        @SerialName("name")
+        var name: String,
+
+        @SerialName("type")
+        val type: String = "tailscale",
+
+        @SerialName("hostname")
+        var hostname: String? = null,
+
+        @SerialName("auth-key")
+        var authKey: String? = null,
+
+        @SerialName("control-url")
+        var controlUrl: String? = null,
+
+        @SerialName("state-dir")
+        var stateDir: String? = null,
+
+        @SerialName("ephemeral")
+        var ephemeral: Boolean? = null,
+
+        @SerialName("udp")
+        var udp: Boolean? = null,
+
+        @SerialName("accept-routes")
+        var acceptRoutes: Boolean? = null,
+
+        @SerialName("exit-node")
+        var exitNode: String? = null,
+
+        @SerialName("exit-node-allow-lan-access")
+        var exitNodeAllowLanAccess: Boolean? = null,
+    )
+
     override fun writeToParcel(parcel: Parcel, flags: Int) {
+
         Parcelizer.encodeToParcel(serializer(), parcel, this)
     }
 
