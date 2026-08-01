@@ -145,11 +145,11 @@ func patchTailscale(cfg *config.RawConfig, _ string) error {
 		// names like nas.tailxxxx.ts.net work with no user configuration.
 		rules = append(rules, "DOMAIN-SUFFIX,ts.net,"+groupName)
 
-		// (b) User-supplied extra names. A bare label such as "nas" has no dot,
-		// so DOMAIN-SUFFIX would not match it (suffix match needs the host to end
-		// with ".suffix"; "nas" != "nas"). Use an exact DOMAIN rule for those so
-		// the short name reaches the tailscale group and is resolved by MagicDNS.
-		// Entries containing a dot are treated as suffixes (custom domains).
+		// (b) User-supplied extra names. A bare label (e.g. "nas") becomes an
+		// exact DOMAIN rule; a dotted entry (e.g. "home.lan") becomes a
+		// DOMAIN-SUFFIX. Note DOMAIN-SUFFIX,nas would also match the bare label
+		// "nas" (mihomo treats host==suffix as a match), but DOMAIN is stricter
+		// and avoids accidentally matching a name that merely ends in ".nas".
 		for _, d := range ts.Domains {
 			if strings.Contains(d, ".") {
 				rules = append(rules, "DOMAIN-SUFFIX,"+d+","+groupName)
@@ -168,16 +168,10 @@ func patchTailscale(cfg *config.RawConfig, _ string) error {
 			cfg.Rule = merged
 		}
 
-		// Exclude *.ts.net from fake-ip. In fake-ip mode mihomo would otherwise
-		// answer DNS for *.ts.net with a synthetic IP; while the connection still
-		// works (the IP is mapped back to the host), keeping *.ts.net on real DNS
-		// is more robust and lets the tailscale DNS transport resolve it directly
-		// (see the registered tailscale:// DNS client). Short names stay on fake-ip
-		// and rely on the rule + tailscale outbound resolver path above.
-		const tsFilter = "+.ts.net"
-		if !containsString(cfg.DNS.FakeIPFilter, tsFilter) {
-			cfg.DNS.FakeIPFilter = append(cfg.DNS.FakeIPFilter, tsFilter)
-		}
+		// Note: the +.ts.net fake-ip filter is added in patchDns (below), not
+		// here, because patchDns runs AFTER patchTailscale and would otherwise
+		// reset cfg.DNS (including FakeIPFilter) for subscriptions that don't
+		// enable their own DNS.
 
 		log.Infoln("Apply tailscale routing: group=%s rules=%d", groupName, len(rules))
 	}
@@ -233,6 +227,20 @@ func patchDns(cfg *config.RawConfig, _ string) error {
 
 	if cfg.ClashForAndroid.AppendSystemDNS {
 		cfg.DNS.NameServer = append(cfg.DNS.NameServer, "system://")
+	}
+
+	// Ensure *.ts.net stays on real DNS when tailscale routing is enabled, so
+	// tailnet FQDNs can be resolved by the registered tailscale:// DNS transport
+	// instead of getting a fake-ip. This runs after the default/reset block above
+	// so it survives the DNS replacement for subscriptions without their own DNS.
+	var tsEnvelope tailscaleOverrideEnvelope
+	if json.Unmarshal([]byte(ReadOverride(OverrideSlotPersist)), &tsEnvelope) == nil {
+		if tsEnvelope.Tailscale.Name != "" && tsEnvelope.Tailscale.RoutingEnabled {
+			const tsFilter = "+.ts.net"
+			if !containsString(cfg.DNS.FakeIPFilter, tsFilter) {
+				cfg.DNS.FakeIPFilter = append(cfg.DNS.FakeIPFilter, tsFilter)
+			}
+		}
 	}
 
 	return nil

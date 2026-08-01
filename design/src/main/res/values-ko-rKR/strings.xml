@@ -264,4 +264,19 @@
     <string name="override_destination">Override Destination</string>
     <string name="import_from_qr_no_permission">카메라 접근이 제한되었습니다. 설정에서 허용해 주세요.</string>
     <string name="import_from_qr_exception">처리되지 않은 시스템 예외가 발생했습니다.</string>
+
+    <string name="tailscale">Tailscale</string>
+    <string name="tailscale_field_name">Name</string>
+    <string name="tailscale_not_configured">Not configured (leave empty to disable)</string>
+    <string name="tailscale_field_hostname">Hostname</string>
+    <string name="tailscale_field_auth_key">Auth key</string>
+    <string name="tailscale_field_control_url">Control URL (optional, for headscale)</string>
+    <string name="tailscale_field_state_dir">State directory</string>
+    <string name="tailscale_field_exit_node">Exit node</string>
+    <string name="tailscale_routing">Tailscale routing</string>
+    <string name="tailscale_routing_summary">Add a Tailscale group and route tailnet traffic to it</string>
+    <string name="tailscale_domains">Extra domains</string>
+    <string name="tailscale_domains_hint">short names (nas) or domains (my.lan); *.ts.net is auto-routed</string>
+    <string name="tailscale_ip_cidrs">Route IP CIDRs</string>
+    <string name="tailscale_cidrs_hint">empty = 100.64.0.0/10</string>
 </resources>
