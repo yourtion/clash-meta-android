@@ -19,6 +19,7 @@ import (
 var processors = []processor{
 	patchExternalController, // must before patchOverride, so we only apply ExternalController in Override settings
 	patchOverride,
+	patchAppendProxies, // append override `append-proxies` after subscription proxies (not replace)
 	patchGeneral,
 	patchProfile,
 	patchDns,
@@ -36,6 +37,31 @@ func patchOverride(cfg *config.RawConfig, _ string) error {
 	}
 	if err := json.NewDecoder(strings.NewReader(ReadOverride(OverrideSlotSession))).Decode(cfg); err != nil {
 		log.Warnln("Apply session override: %s", err.Error())
+	}
+
+	return nil
+}
+
+// overrideAppendProxies is the subset of the override JSON that carries
+// extra proxies to append (instead of replace) the subscription proxies.
+type overrideAppendProxies struct {
+	AppendProxies []map[string]any `json:"append-proxies"`
+}
+
+// patchAppendProxies appends the override `append-proxies` to the existing
+// subscription proxies. Unlike `proxies` in the override (which replaces the
+// whole list via json.Decode), `append-proxies` keeps the subscription nodes
+// intact and only adds new ones. This lets users inject local proxies (e.g. a
+// tailscale outbound) on top of a read-only URL subscription.
+func patchAppendProxies(cfg *config.RawConfig, _ string) error {
+	var persist overrideAppendProxies
+	if err := json.Unmarshal([]byte(ReadOverride(OverrideSlotPersist)), &persist); err != nil {
+		log.Warnln("Apply append-proxies override: %s", err.Error())
+		return nil
+	}
+	if len(persist.AppendProxies) > 0 {
+		cfg.Proxy = append(cfg.Proxy, persist.AppendProxies...)
+		log.Infoln("Append %d override proxies", len(persist.AppendProxies))
 	}
 
 	return nil
