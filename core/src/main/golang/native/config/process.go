@@ -145,11 +145,12 @@ func patchTailscale(cfg *config.RawConfig, _ string) error {
 		// names like nas.tailxxxx.ts.net work with no user configuration.
 		rules = append(rules, "DOMAIN-SUFFIX,ts.net,"+groupName)
 
-		// (b) User-supplied extra names. A bare label (e.g. "nas") becomes an
-		// exact DOMAIN rule; a dotted entry (e.g. "home.lan") becomes a
-		// DOMAIN-SUFFIX. Note DOMAIN-SUFFIX,nas would also match the bare label
-		// "nas" (mihomo treats host==suffix as a match), but DOMAIN is stricter
-		// and avoids accidentally matching a name that merely ends in ".nas".
+		// (b) User-supplied custom domains (e.g. a headscale domain). A dotted
+		// entry becomes a DOMAIN-SUFFIX; a bare label becomes an exact DOMAIN
+		// rule. Note: tailscale short names (e.g. "nas") are NOT resolved by the
+		// tsnet QueryDNS path (it does not append the MagicDNS search suffix),
+		// so listing them here routes the traffic but resolution still fails.
+		// Users should use full *.ts.net names (auto-routed above) or IPs.
 		for _, d := range ts.Domains {
 			if strings.Contains(d, ".") {
 				rules = append(rules, "DOMAIN-SUFFIX,"+d+","+groupName)
