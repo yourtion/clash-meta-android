@@ -233,6 +233,13 @@ class OverrideSettingsDesign(
                 placeholder = R.string.dont_modify,
             )
 
+            tailscaleRouting(
+                configuration = configuration,
+                proxyNames = {
+                    configuration.appendProxies?.map { it.name } ?: emptyList()
+                },
+            )
+
             category(R.string.dns)
 
             val dnsDependencies: MutableList<Preference> = mutableListOf()

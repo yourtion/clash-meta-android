@@ -381,4 +381,11 @@
     <string name="tailscale_field_control_url">Control URL (optional, for headscale)</string>
     <string name="tailscale_field_state_dir">State directory</string>
     <string name="tailscale_field_exit_node">Exit node</string>
+    <string name="tailscale_routing">Tailscale routing</string>
+    <string name="tailscale_routing_summary">Add a Tailscale group and route tailnet traffic to it</string>
+    <string name="tailscale_group_name">Group name</string>
+    <string name="tailscale_domain_suffixes">Route domain suffixes</string>
+    <string name="tailscale_domain_suffixes_summary">e.g. tail-xxxx.ts.net</string>
+    <string name="tailscale_ip_cidrs">Route IP CIDRs</string>
+    <string name="tailscale_ip_cidrs_summary">e.g. 100.64.0.0/10</string>
 </resources>
