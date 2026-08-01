@@ -53,7 +53,6 @@ type tailscaleOverride struct {
 	StateDir       string   `json:"stateDir,omitempty"`
 	ExitNode       string   `json:"exitNode,omitempty"`
 	RoutingEnabled bool     `json:"routingEnabled"`
-	Domains        []string `json:"domains"`
 	IpCidrs        []string `json:"ipCidrs"`
 }
 
@@ -101,67 +100,47 @@ func patchTailscale(cfg *config.RawConfig, _ string) error {
 	cfg.Proxy = append(cfg.Proxy, proxy)
 	log.Infoln("Append tailscale proxy: %s", ts.Name)
 
-	// 2. optional select group + prepend rules routing tailnet traffic to it.
-	// The group name is fixed to "Tailscale" so the appended group, the rules
-	// and what the user sees in the proxy page always line up.
-	if ts.RoutingEnabled {
-		const groupName = "Tailscale"
-		cfg.ProxyGroup = append(cfg.ProxyGroup, map[string]any{
-			"name":   groupName,
-			"type":   "select",
-			"proxies": []string{ts.Name},
-		})
+		// 2. optional select group + prepend rules routing tailnet traffic to it.
+		// The group name is fixed to "Tailscale" so the appended group, the rules
+		// and what the user sees in the proxy page always line up.
+		if ts.RoutingEnabled {
+			const groupName = "Tailscale"
+			cfg.ProxyGroup = append(cfg.ProxyGroup, map[string]any{
+				"name":   groupName,
+				"type":   "select",
+				"proxies": []string{ts.Name},
+			})
 
-		// Build the routing rules. They are prepended (highest priority) so
-		// tailnet traffic reaches the Tailscale group before the subscription's
-		// own rules or its MATCH fallback.
-		//
-		// Why three kinds of rules are needed:
-		//
-		// CMFA forces fake-ip mode. When an app resolves a name, mihomo returns
-		// a synthetic IP, then on the connection it maps that IP back to the
-		// original host (metadata.Host). Rules then match on that host. Tailscale
-		// short names (e.g. "nas") and FQDNs (e.g. "nas.tailxxxx.ts.net") need a
-		// matching rule to be routed to the Tailscale group at all; once the
-		// traffic enters the tailscale outbound, its built-in MagicDNS resolver
-		// resolves the name (see WithResolver(t.dnsResolver) in tailscale.go).
-		// Without a matching rule, short names fall through to the subscription's
-		// MATCH rule and go to a normal proxy, which cannot resolve them.
-		//
-		// mihomo has no "match all single-label names" rule, so short names must
-		// be listed explicitly (DOMAIN), while *.ts.net can be covered wholesale
-		// (DOMAIN-SUFFIX). IP connections are covered by the CGNAT CIDR.
+			// Build the routing rules. They are prepended (highest priority) so
+			// tailnet traffic reaches the Tailscale group before the subscription's
+			// own rules or its MATCH fallback.
+			//
+			// CMFA forces fake-ip mode. mihomo returns a synthetic IP for a name,
+			// then maps it back to the host on the connection; rules then match on
+			// that host. Two rules cover tailnet access:
+			//  - DOMAIN-SUFFIX,ts.net: all tailnet FQDNs (nas.tail<hex>.ts.net).
+			//    Tailscale short names (e.g. "nas") are NOT supported: the tsnet
+			//    QueryDNS path does not append the MagicDNS search suffix, so they
+			//    cannot be resolved. Users must use full *.ts.net names or IPs.
+			//  - IP-CIDR 100.64.0.0/10: the CGNAT range tailscale allocates from.
 
-		// Default IP range: Tailscale allocates node IPs from the CGNAT block
-		// 100.64.0.0/10, which is identical for every tailnet.
-		ips := ts.IpCidrs
-		if len(ips) == 0 {
-			ips = []string{"100.64.0.0/10"}
-		}
-		rules := make([]string, 0, len(ts.Domains)+len(ips)+2)
-
-		// (a) Cover all tailnet FQDNs (*.ts.net) automatically. Every tailnet
-		// domain is of the form tail<hex>.ts.net, so this one suffix makes full
-		// names like nas.tailxxxx.ts.net work with no user configuration.
-		rules = append(rules, "DOMAIN-SUFFIX,ts.net,"+groupName)
-
-		// (b) User-supplied custom domains (e.g. a headscale domain). A dotted
-		// entry becomes a DOMAIN-SUFFIX; a bare label becomes an exact DOMAIN
-		// rule. Note: tailscale short names (e.g. "nas") are NOT resolved by the
-		// tsnet QueryDNS path (it does not append the MagicDNS search suffix),
-		// so listing them here routes the traffic but resolution still fails.
-		// Users should use full *.ts.net names (auto-routed above) or IPs.
-		for _, d := range ts.Domains {
-			if strings.Contains(d, ".") {
-				rules = append(rules, "DOMAIN-SUFFIX,"+d+","+groupName)
-			} else {
-				rules = append(rules, "DOMAIN,"+d+","+groupName)
+			// Default IP range: Tailscale allocates node IPs from the CGNAT block
+			// 100.64.0.0/10, which is identical for every tailnet.
+			ips := ts.IpCidrs
+			if len(ips) == 0 {
+				ips = []string{"100.64.0.0/10"}
 			}
-		}
-		// (c) Direct IP access into the tailnet.
-		for _, c := range ips {
-			rules = append(rules, "IP-CIDR,"+c+","+groupName+",no-resolve")
-		}
+			rules := make([]string, 0, len(ips)+2)
+
+			// Cover all tailnet FQDNs (*.ts.net) automatically. Every tailnet
+			// domain is of the form tail<hex>.ts.net, so this one suffix makes
+			// full names work with no user configuration.
+			rules = append(rules, "DOMAIN-SUFFIX,ts.net,"+groupName)
+
+			// Direct IP access into the tailnet.
+			for _, c := range ips {
+				rules = append(rules, "IP-CIDR,"+c+","+groupName+",no-resolve")
+			}
 		if len(rules) > 0 {
 			merged := make([]string, 0, len(rules)+len(cfg.Rule))
 			merged = append(merged, rules...)

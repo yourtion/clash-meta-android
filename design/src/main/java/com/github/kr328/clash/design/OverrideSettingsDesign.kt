@@ -290,14 +290,6 @@ class OverrideSettingsDesign(
             }
 
             editableTextList(
-                value = configuration.tailscale::domains,
-                adapter = TextAdapter.String,
-                title = R.string.tailscale_domains,
-                placeholder = R.string.tailscale_domains_hint,
-                configure = tailscaleRoutingDeps::add,
-            )
-
-            editableTextList(
                 value = configuration.tailscale::ipCidrs,
                 adapter = TextAdapter.String,
                 title = R.string.tailscale_ip_cidrs,

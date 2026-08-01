@@ -261,8 +261,6 @@
     <string name="tailscale_field_exit_node">Exit node</string>
     <string name="tailscale_routing">Tailscale routing</string>
     <string name="tailscale_routing_summary">Add a Tailscale group and route tailnet traffic to it</string>
-    <string name="tailscale_domains">Extra domains</string>
-    <string name="tailscale_domains_hint">short names (nas) or domains (my.lan); *.ts.net is auto-routed</string>
     <string name="tailscale_ip_cidrs">Route IP CIDRs</string>
     <string name="tailscale_cidrs_hint">empty = 100.64.0.0/10</string>
 </resources>
