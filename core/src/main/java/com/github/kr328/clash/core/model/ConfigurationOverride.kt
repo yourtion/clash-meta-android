@@ -253,13 +253,13 @@ data class ConfigurationOverride(
     )
 
     /**
-     * Tailscale outbound + routing configuration, presented to the UI as flat
-     * single-node fields. Serialized via [TailscaleSerializer] into the three
-     * keys the kernel consumes: `append-proxies`, `append-proxy-groups` and
-     * `prepend-rules`. The proxy field names match mihomo's TailscaleOption
-     * (adapter/outbound/tailscale.go).
+     * UI-facing flat representation of the tailscale override (single node +
+     * routing). NOT serialized directly into the override JSON; the activity
+     * translates between this and the append-proxies / append-proxy-groups /
+     * prepend-rules fields that the kernel consumes. Kept as a plain
+     * @Serializable so it rides through the Android Parcel (IPC) correctly.
      */
-    @Serializable(with = TailscaleSerializer::class)
+    @Serializable
     data class Tailscale(
         // --- proxy node fields (single node) ---
         var name: String? = null,

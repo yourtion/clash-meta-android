@@ -19,9 +19,7 @@ import (
 var processors = []processor{
 	patchExternalController, // must before patchOverride, so we only apply ExternalController in Override settings
 	patchOverride,
-	patchAppendProxies,      // append override `append-proxies` after subscription proxies (not replace)
-	patchAppendProxyGroups,  // append override `append-proxy-groups` after subscription proxy-groups
-	patchPrependRules,       // prepend override `prepend-rules` before subscription rules (highest priority)
+	patchTailscale, // expand override `tailscale` (single node + routing) into proxies/groups/rules
 	patchGeneral,
 	patchProfile,
 	patchDns,
@@ -44,73 +42,98 @@ func patchOverride(cfg *config.RawConfig, _ string) error {
 	return nil
 }
 
-// overrideAppendProxies is the subset of the override JSON that carries
-// extra proxies to append (instead of replace) the subscription proxies.
-type overrideAppendProxies struct {
-	AppendProxies []map[string]any `json:"append-proxies"`
+// tailscaleOverride mirrors the flat `tailscale` object the Kotlin app writes
+// into the override JSON. json tags match the kotlinx serialization output
+// (property names, since the Kotlin data class has no @SerialName annotations).
+type tailscaleOverride struct {
+	Name           string   `json:"name,omitempty"`
+	Hostname       string   `json:"hostname,omitempty"`
+	AuthKey        string   `json:"authKey,omitempty"`
+	ControlURL     string   `json:"controlUrl,omitempty"`
+	StateDir       string   `json:"stateDir,omitempty"`
+	ExitNode       string   `json:"exitNode,omitempty"`
+	RoutingEnabled bool     `json:"routingEnabled"`
+	GroupName      string   `json:"groupName,omitempty"`
+	DomainSuffixes []string `json:"domainSuffixes"`
+	IpCidrs        []string `json:"ipCidrs"`
 }
 
-// patchAppendProxies appends the override `append-proxies` to the existing
-// subscription proxies. Unlike `proxies` in the override (which replaces the
-// whole list via json.Decode), `append-proxies` keeps the subscription nodes
-// intact and only adds new ones. This lets users inject local proxies (e.g. a
-// tailscale outbound) on top of a read-only URL subscription.
-func patchAppendProxies(cfg *config.RawConfig, _ string) error {
-	var persist overrideAppendProxies
-	if err := json.Unmarshal([]byte(ReadOverride(OverrideSlotPersist)), &persist); err != nil {
-		log.Warnln("Apply append-proxies override: %s", err.Error())
+type tailscaleOverrideEnvelope struct {
+	Tailscale tailscaleOverride `json:"tailscale"`
+}
+
+// patchTailscale expands the override `tailscale` block into a proxy node, an
+// optional select group and prepend rules, all appended/prepended on top of the
+// subscription config. Keeping the expansion on the Go side lets the Kotlin
+// model stay a plain flat object (no custom serializer), which is safe for the
+// Android Parcel IPC path.
+func patchTailscale(cfg *config.RawConfig, _ string) error {
+	var envelope tailscaleOverrideEnvelope
+	if err := json.Unmarshal([]byte(ReadOverride(OverrideSlotPersist)), &envelope); err != nil {
+		log.Warnln("Apply tailscale override: %s", err.Error())
 		return nil
 	}
-	if len(persist.AppendProxies) > 0 {
-		cfg.Proxy = append(cfg.Proxy, persist.AppendProxies...)
-		log.Infoln("Append %d override proxies", len(persist.AppendProxies))
-	}
-
-	return nil
-}
-
-// overrideAppendProxies is the subset of the override JSON that carries extra
-// proxy-groups to append and rules to prepend.
-type overrideAppendGroupsRules struct {
-	AppendProxyGroups []map[string]any `json:"append-proxy-groups"`
-	PrependRules      []string         `json:"prepend-rules"`
-}
-
-// patchAppendProxyGroups appends the override `append-proxy-groups` after the
-// subscription proxy-groups. This lets users add a new group (e.g. a Tailscale
-// select group) that references override-appended proxies, without touching the
-// subscription's existing groups.
-func patchAppendProxyGroups(cfg *config.RawConfig, _ string) error {
-	var persist overrideAppendGroupsRules
-	if err := json.Unmarshal([]byte(ReadOverride(OverrideSlotPersist)), &persist); err != nil {
-		log.Warnln("Apply append-proxy-groups override: %s", err.Error())
+	ts := envelope.Tailscale
+	if ts.Name == "" {
 		return nil
 	}
-	if len(persist.AppendProxyGroups) > 0 {
-		cfg.ProxyGroup = append(cfg.ProxyGroup, persist.AppendProxyGroups...)
-		log.Infoln("Append %d override proxy-groups", len(persist.AppendProxyGroups))
-	}
 
-	return nil
-}
-
-// patchPrependRules prepends the override `prepend-rules` before the
-// subscription rules. Rules are matched top-to-bottom, so prepending gives the
-// override rules the highest priority (e.g. routing tailnet domains to a
-// Tailscale group) while leaving the subscription's own rules intact below.
-func patchPrependRules(cfg *config.RawConfig, _ string) error {
-	var persist overrideAppendGroupsRules
-	if err := json.Unmarshal([]byte(ReadOverride(OverrideSlotPersist)), &persist); err != nil {
-		log.Warnln("Apply prepend-rules override: %s", err.Error())
-		return nil
+	// 1. append the tailscale proxy node. Only non-empty option fields are set
+	// so mihomo applies its own defaults for the rest.
+	proxy := map[string]any{
+		"name": ts.Name,
+		"type": "tailscale",
 	}
-	if len(persist.PrependRules) > 0 {
-		// prepend without mutating the backing array of the original slice
-		merged := make([]string, 0, len(persist.PrependRules)+len(cfg.Rule))
-		merged = append(merged, persist.PrependRules...)
-		merged = append(merged, cfg.Rule...)
-		cfg.Rule = merged
-		log.Infoln("Prepend %d override rules", len(persist.PrependRules))
+	if ts.Hostname != "" {
+		proxy["hostname"] = ts.Hostname
+	}
+	if ts.AuthKey != "" {
+		proxy["auth-key"] = ts.AuthKey
+	}
+	if ts.ControlURL != "" {
+		proxy["control-url"] = ts.ControlURL
+	}
+	if ts.StateDir != "" {
+		proxy["state-dir"] = ts.StateDir
+	}
+	if ts.ExitNode != "" {
+		proxy["exit-node"] = ts.ExitNode
+	}
+	cfg.Proxy = append(cfg.Proxy, proxy)
+	log.Infoln("Append tailscale proxy: %s", ts.Name)
+
+	// 2. optional select group + prepend rules routing tailnet traffic to it.
+	if ts.RoutingEnabled {
+		groupName := ts.GroupName
+		if groupName == "" {
+			groupName = "Tailscale"
+		}
+		cfg.ProxyGroup = append(cfg.ProxyGroup, map[string]any{
+			"name":   groupName,
+			"type":   "select",
+			"proxies": []string{ts.Name},
+		})
+
+		// Tailscale allocates node IPs from the CGNAT range 100.64.0.0/10,
+		// identical for every tailnet; default to it when no custom CIDRs set.
+		ips := ts.IpCidrs
+		if len(ips) == 0 {
+			ips = []string{"100.64.0.0/10"}
+		}
+		rules := make([]string, 0, len(ts.DomainSuffixes)+len(ips))
+		for _, d := range ts.DomainSuffixes {
+			rules = append(rules, "DOMAIN-SUFFIX,"+d+","+groupName)
+		}
+		for _, c := range ips {
+			rules = append(rules, "IP-CIDR,"+c+","+groupName+",no-resolve")
+		}
+		if len(rules) > 0 {
+			merged := make([]string, 0, len(rules)+len(cfg.Rule))
+			merged = append(merged, rules...)
+			merged = append(merged, cfg.Rule...)
+			cfg.Rule = merged
+		}
+		log.Infoln("Apply tailscale routing: group=%s rules=%d", groupName, len(rules))
 	}
 
 	return nil
