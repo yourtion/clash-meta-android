@@ -53,7 +53,7 @@ type tailscaleOverride struct {
 	StateDir       string   `json:"stateDir,omitempty"`
 	ExitNode       string   `json:"exitNode,omitempty"`
 	RoutingEnabled bool     `json:"routingEnabled"`
-	DomainSuffixes []string `json:"domainSuffixes"`
+	Domains        []string `json:"domains"`
 	IpCidrs        []string `json:"ipCidrs"`
 }
 
@@ -112,16 +112,52 @@ func patchTailscale(cfg *config.RawConfig, _ string) error {
 			"proxies": []string{ts.Name},
 		})
 
-		// Tailscale allocates node IPs from the CGNAT range 100.64.0.0/10,
-		// identical for every tailnet; default to it when no custom CIDRs set.
+		// Build the routing rules. They are prepended (highest priority) so
+		// tailnet traffic reaches the Tailscale group before the subscription's
+		// own rules or its MATCH fallback.
+		//
+		// Why three kinds of rules are needed:
+		//
+		// CMFA forces fake-ip mode. When an app resolves a name, mihomo returns
+		// a synthetic IP, then on the connection it maps that IP back to the
+		// original host (metadata.Host). Rules then match on that host. Tailscale
+		// short names (e.g. "nas") and FQDNs (e.g. "nas.tailxxxx.ts.net") need a
+		// matching rule to be routed to the Tailscale group at all; once the
+		// traffic enters the tailscale outbound, its built-in MagicDNS resolver
+		// resolves the name (see WithResolver(t.dnsResolver) in tailscale.go).
+		// Without a matching rule, short names fall through to the subscription's
+		// MATCH rule and go to a normal proxy, which cannot resolve them.
+		//
+		// mihomo has no "match all single-label names" rule, so short names must
+		// be listed explicitly (DOMAIN), while *.ts.net can be covered wholesale
+		// (DOMAIN-SUFFIX). IP connections are covered by the CGNAT CIDR.
+
+		// Default IP range: Tailscale allocates node IPs from the CGNAT block
+		// 100.64.0.0/10, which is identical for every tailnet.
 		ips := ts.IpCidrs
 		if len(ips) == 0 {
 			ips = []string{"100.64.0.0/10"}
 		}
-		rules := make([]string, 0, len(ts.DomainSuffixes)+len(ips))
-		for _, d := range ts.DomainSuffixes {
-			rules = append(rules, "DOMAIN-SUFFIX,"+d+","+groupName)
+		rules := make([]string, 0, len(ts.Domains)+len(ips)+2)
+
+		// (a) Cover all tailnet FQDNs (*.ts.net) automatically. Every tailnet
+		// domain is of the form tail<hex>.ts.net, so this one suffix makes full
+		// names like nas.tailxxxx.ts.net work with no user configuration.
+		rules = append(rules, "DOMAIN-SUFFIX,ts.net,"+groupName)
+
+		// (b) User-supplied extra names. A bare label such as "nas" has no dot,
+		// so DOMAIN-SUFFIX would not match it (suffix match needs the host to end
+		// with ".suffix"; "nas" != "nas"). Use an exact DOMAIN rule for those so
+		// the short name reaches the tailscale group and is resolved by MagicDNS.
+		// Entries containing a dot are treated as suffixes (custom domains).
+		for _, d := range ts.Domains {
+			if strings.Contains(d, ".") {
+				rules = append(rules, "DOMAIN-SUFFIX,"+d+","+groupName)
+			} else {
+				rules = append(rules, "DOMAIN,"+d+","+groupName)
+			}
 		}
+		// (c) Direct IP access into the tailnet.
 		for _, c := range ips {
 			rules = append(rules, "IP-CIDR,"+c+","+groupName+",no-resolve")
 		}
@@ -132,10 +168,12 @@ func patchTailscale(cfg *config.RawConfig, _ string) error {
 			cfg.Rule = merged
 		}
 
-		// Exclude *.ts.net from fake-ip so FQDNs get real resolution via the
-		// tailscale DNS. The fake-ip-filter is a blacklist by default, so adding
-		// the suffix makes mihomo hand the real query to the (later) DNS path.
-		// Short names (e.g. "nas") work without this via the proxy-bound resolver.
+		// Exclude *.ts.net from fake-ip. In fake-ip mode mihomo would otherwise
+		// answer DNS for *.ts.net with a synthetic IP; while the connection still
+		// works (the IP is mapped back to the host), keeping *.ts.net on real DNS
+		// is more robust and lets the tailscale DNS transport resolve it directly
+		// (see the registered tailscale:// DNS client). Short names stay on fake-ip
+		// and rely on the rule + tailscale outbound resolver path above.
 		const tsFilter = "+.ts.net"
 		if !containsString(cfg.DNS.FakeIPFilter, tsFilter) {
 			cfg.DNS.FakeIPFilter = append(cfg.DNS.FakeIPFilter, tsFilter)

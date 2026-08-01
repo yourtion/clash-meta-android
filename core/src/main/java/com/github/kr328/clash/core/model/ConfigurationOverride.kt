@@ -272,7 +272,14 @@ data class ConfigurationOverride(
 
         // --- routing fields ---
         var routingEnabled: Boolean = false,
-        var domainSuffixes: List<String>? = null,
+        /**
+         * Extra host names/domains to route to the Tailscale group. The kernel
+         * (patchTailscale) turns a bare label without a dot (e.g. "nas") into an
+         * exact DOMAIN rule, and an entry with a dot (e.g. "home.lan") into a
+         * DOMAIN-SUFFIX rule. *.ts.net is routed automatically, so users only
+         * need to add short names or custom domains here.
+         */
+        var domains: List<String>? = null,
         var ipCidrs: List<String>? = null,
     )
 

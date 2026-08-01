@@ -290,9 +290,9 @@ class OverrideSettingsDesign(
             }
 
             editableTextList(
-                value = configuration.tailscale::domainSuffixes,
+                value = configuration.tailscale::domains,
                 adapter = TextAdapter.String,
-                title = R.string.tailscale_domain_suffixes,
+                title = R.string.tailscale_domains,
                 placeholder = R.string.tailscale_domains_hint,
                 configure = tailscaleRoutingDeps::add,
             )
