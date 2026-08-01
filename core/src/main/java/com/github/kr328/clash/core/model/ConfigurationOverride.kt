@@ -254,10 +254,11 @@ data class ConfigurationOverride(
 
     /**
      * UI-facing flat representation of the tailscale override (single node +
-     * routing). NOT serialized directly into the override JSON; the activity
-     * translates between this and the append-proxies / append-proxy-groups /
-     * prepend-rules fields that the kernel consumes. Kept as a plain
-     * @Serializable so it rides through the Android Parcel (IPC) correctly.
+     * routing). Serialized as a plain `tailscale` object in the override JSON;
+     * the kernel-side patchTailscale processor (see
+     * core/.../config/process.go) expands it into proxies / proxy-groups /
+     * rules. Kept as a plain @Serializable so it rides through the Android
+     * Parcel (IPC) path correctly.
      */
     @Serializable
     data class Tailscale(
@@ -277,7 +278,6 @@ data class ConfigurationOverride(
     )
 
     override fun writeToParcel(parcel: Parcel, flags: Int) {
-
         Parcelizer.encodeToParcel(serializer(), parcel, this)
     }
 

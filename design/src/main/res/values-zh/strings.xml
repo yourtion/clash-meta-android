@@ -280,4 +280,18 @@
     <string name="shortcut_start_long">启动 Clash 服务</string>
     <string name="shortcut_stop_short">停止 Clash</string>
     <string name="shortcut_stop_long">停止 Clash 服务</string>
+
+    <string name="tailscale">Tailscale</string>
+    <string name="tailscale_field_name">名称</string>
+    <string name="tailscale_not_configured">未配置（留空则不启用）</string>
+    <string name="tailscale_field_hostname">主机名</string>
+    <string name="tailscale_field_auth_key">认证密钥</string>
+    <string name="tailscale_field_control_url">控制服务器地址（可选，用于自建 headscale）</string>
+    <string name="tailscale_field_state_dir">状态目录</string>
+    <string name="tailscale_field_exit_node">出口节点</string>
+    <string name="tailscale_routing">Tailscale 路由</string>
+    <string name="tailscale_routing_summary">添加 Tailscale 分组并将内网流量路由至该分组</string>
+    <string name="tailscale_group_name">分组名称</string>
+    <string name="tailscale_domain_suffixes">路由域名后缀</string>
+    <string name="tailscale_ip_cidrs">路由 IP 段</string>
 </resources>

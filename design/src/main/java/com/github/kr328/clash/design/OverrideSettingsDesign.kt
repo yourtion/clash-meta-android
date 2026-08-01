@@ -231,8 +231,8 @@ class OverrideSettingsDesign(
                 value = configuration.tailscale::name,
                 adapter = NullableTextAdapter.String,
                 title = R.string.tailscale_field_name,
-                placeholder = R.string.disabled,
-                empty = R.string.disabled,
+                placeholder = R.string.tailscale_not_configured,
+                empty = R.string.tailscale_not_configured,
             )
 
             editableText(
@@ -275,11 +275,19 @@ class OverrideSettingsDesign(
                 empty = R.string.disabled,
             )
 
+            val tailscaleRoutingDeps: MutableList<Preference> = mutableListOf()
+
             switch(
                 value = configuration.tailscale::routingEnabled,
                 title = R.string.tailscale_routing,
                 summary = R.string.tailscale_routing_summary,
-            )
+            ) {
+                listener = OnChangedListener {
+                    tailscaleRoutingDeps.forEach {
+                        it.enabled = configuration.tailscale.routingEnabled
+                    }
+                }
+            }
 
             editableText(
                 value = configuration.tailscale::groupName,
@@ -287,6 +295,7 @@ class OverrideSettingsDesign(
                 title = R.string.tailscale_group_name,
                 placeholder = R.string.dont_modify,
                 empty = R.string.default_,
+                configure = tailscaleRoutingDeps::add,
             )
 
             editableTextList(
@@ -294,6 +303,7 @@ class OverrideSettingsDesign(
                 adapter = TextAdapter.String,
                 title = R.string.tailscale_domain_suffixes,
                 placeholder = R.string.dont_modify,
+                configure = tailscaleRoutingDeps::add,
             )
 
             editableTextList(
@@ -301,7 +311,12 @@ class OverrideSettingsDesign(
                 adapter = TextAdapter.String,
                 title = R.string.tailscale_ip_cidrs,
                 placeholder = R.string.dont_modify,
+                configure = tailscaleRoutingDeps::add,
             )
+
+            tailscaleRoutingDeps.forEach {
+                it.enabled = configuration.tailscale.routingEnabled
+            }
 
             category(R.string.dns)
 
