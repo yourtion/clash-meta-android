@@ -272,7 +272,6 @@ data class ConfigurationOverride(
 
         // --- routing fields ---
         var routingEnabled: Boolean = false,
-        var groupName: String? = null,
         var domainSuffixes: List<String>? = null,
         var ipCidrs: List<String>? = null,
     )

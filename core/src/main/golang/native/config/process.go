@@ -53,7 +53,6 @@ type tailscaleOverride struct {
 	StateDir       string   `json:"stateDir,omitempty"`
 	ExitNode       string   `json:"exitNode,omitempty"`
 	RoutingEnabled bool     `json:"routingEnabled"`
-	GroupName      string   `json:"groupName,omitempty"`
 	DomainSuffixes []string `json:"domainSuffixes"`
 	IpCidrs        []string `json:"ipCidrs"`
 }
@@ -103,11 +102,10 @@ func patchTailscale(cfg *config.RawConfig, _ string) error {
 	log.Infoln("Append tailscale proxy: %s", ts.Name)
 
 	// 2. optional select group + prepend rules routing tailnet traffic to it.
+	// The group name is fixed to "Tailscale" so the appended group, the rules
+	// and what the user sees in the proxy page always line up.
 	if ts.RoutingEnabled {
-		groupName := ts.GroupName
-		if groupName == "" {
-			groupName = "Tailscale"
-		}
+		const groupName = "Tailscale"
 		cfg.ProxyGroup = append(cfg.ProxyGroup, map[string]any{
 			"name":   groupName,
 			"type":   "select",

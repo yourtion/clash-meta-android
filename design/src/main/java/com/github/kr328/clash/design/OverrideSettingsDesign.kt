@@ -289,20 +289,11 @@ class OverrideSettingsDesign(
                 }
             }
 
-            editableText(
-                value = configuration.tailscale::groupName,
-                adapter = NullableTextAdapter.String,
-                title = R.string.tailscale_group_name,
-                placeholder = R.string.dont_modify,
-                empty = R.string.default_,
-                configure = tailscaleRoutingDeps::add,
-            )
-
             editableTextList(
                 value = configuration.tailscale::domainSuffixes,
                 adapter = TextAdapter.String,
                 title = R.string.tailscale_domain_suffixes,
-                placeholder = R.string.dont_modify,
+                placeholder = R.string.tailscale_domains_hint,
                 configure = tailscaleRoutingDeps::add,
             )
 
@@ -310,7 +301,7 @@ class OverrideSettingsDesign(
                 value = configuration.tailscale::ipCidrs,
                 adapter = TextAdapter.String,
                 title = R.string.tailscale_ip_cidrs,
-                placeholder = R.string.dont_modify,
+                placeholder = R.string.tailscale_cidrs_hint,
                 configure = tailscaleRoutingDeps::add,
             )
 
