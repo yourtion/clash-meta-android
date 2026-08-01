@@ -370,4 +370,15 @@
     <string name="shortcut_start_long">Start Clash service</string>
     <string name="shortcut_stop_short">Stop Clash</string>
     <string name="shortcut_stop_long">Stop Clash service</string>
+
+    <string name="add">Add</string>
+    <string name="tailscale">Tailscale</string>
+    <string name="tailscale_proxies">Tailscale proxies</string>
+    <string name="tailscale_proxies_summary">Local tailscale nodes appended to the subscription</string>
+    <string name="tailscale_field_name">Name</string>
+    <string name="tailscale_field_hostname">Hostname</string>
+    <string name="tailscale_field_auth_key">Auth key</string>
+    <string name="tailscale_field_control_url">Control URL (optional, for headscale)</string>
+    <string name="tailscale_field_state_dir">State directory</string>
+    <string name="tailscale_field_exit_node">Exit node</string>
 </resources>

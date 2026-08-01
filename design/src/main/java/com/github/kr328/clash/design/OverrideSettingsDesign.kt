@@ -225,6 +225,14 @@ class OverrideSettingsDesign(
                 placeholder = R.string.dont_modify,
             )
 
+            category(R.string.tailscale)
+
+            tailscaleProxyList(
+                value = configuration::appendProxies,
+                title = R.string.tailscale_proxies,
+                placeholder = R.string.dont_modify,
+            )
+
             category(R.string.dns)
 
             val dnsDependencies: MutableList<Preference> = mutableListOf()
