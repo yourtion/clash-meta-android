@@ -131,10 +131,30 @@ func patchTailscale(cfg *config.RawConfig, _ string) error {
 			merged = append(merged, cfg.Rule...)
 			cfg.Rule = merged
 		}
+
+		// Exclude *.ts.net from fake-ip so FQDNs get real resolution via the
+		// tailscale DNS. The fake-ip-filter is a blacklist by default, so adding
+		// the suffix makes mihomo hand the real query to the (later) DNS path.
+		// Short names (e.g. "nas") work without this via the proxy-bound resolver.
+		const tsFilter = "+.ts.net"
+		if !containsString(cfg.DNS.FakeIPFilter, tsFilter) {
+			cfg.DNS.FakeIPFilter = append(cfg.DNS.FakeIPFilter, tsFilter)
+		}
+
 		log.Infoln("Apply tailscale routing: group=%s rules=%d", groupName, len(rules))
 	}
 
 	return nil
+}
+
+// containsString reports whether s is in list.
+func containsString(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
 
 func patchExternalController(cfg *config.RawConfig, _ string) error {
