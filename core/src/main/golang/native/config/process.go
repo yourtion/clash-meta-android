@@ -19,7 +19,9 @@ import (
 var processors = []processor{
 	patchExternalController, // must before patchOverride, so we only apply ExternalController in Override settings
 	patchOverride,
-	patchAppendProxies, // append override `append-proxies` after subscription proxies (not replace)
+	patchAppendProxies,      // append override `append-proxies` after subscription proxies (not replace)
+	patchAppendProxyGroups,  // append override `append-proxy-groups` after subscription proxy-groups
+	patchPrependRules,       // prepend override `prepend-rules` before subscription rules (highest priority)
 	patchGeneral,
 	patchProfile,
 	patchDns,
@@ -62,6 +64,53 @@ func patchAppendProxies(cfg *config.RawConfig, _ string) error {
 	if len(persist.AppendProxies) > 0 {
 		cfg.Proxy = append(cfg.Proxy, persist.AppendProxies...)
 		log.Infoln("Append %d override proxies", len(persist.AppendProxies))
+	}
+
+	return nil
+}
+
+// overrideAppendProxies is the subset of the override JSON that carries extra
+// proxy-groups to append and rules to prepend.
+type overrideAppendGroupsRules struct {
+	AppendProxyGroups []map[string]any `json:"append-proxy-groups"`
+	PrependRules      []string         `json:"prepend-rules"`
+}
+
+// patchAppendProxyGroups appends the override `append-proxy-groups` after the
+// subscription proxy-groups. This lets users add a new group (e.g. a Tailscale
+// select group) that references override-appended proxies, without touching the
+// subscription's existing groups.
+func patchAppendProxyGroups(cfg *config.RawConfig, _ string) error {
+	var persist overrideAppendGroupsRules
+	if err := json.Unmarshal([]byte(ReadOverride(OverrideSlotPersist)), &persist); err != nil {
+		log.Warnln("Apply append-proxy-groups override: %s", err.Error())
+		return nil
+	}
+	if len(persist.AppendProxyGroups) > 0 {
+		cfg.ProxyGroup = append(cfg.ProxyGroup, persist.AppendProxyGroups...)
+		log.Infoln("Append %d override proxy-groups", len(persist.AppendProxyGroups))
+	}
+
+	return nil
+}
+
+// patchPrependRules prepends the override `prepend-rules` before the
+// subscription rules. Rules are matched top-to-bottom, so prepending gives the
+// override rules the highest priority (e.g. routing tailnet domains to a
+// Tailscale group) while leaving the subscription's own rules intact below.
+func patchPrependRules(cfg *config.RawConfig, _ string) error {
+	var persist overrideAppendGroupsRules
+	if err := json.Unmarshal([]byte(ReadOverride(OverrideSlotPersist)), &persist); err != nil {
+		log.Warnln("Apply prepend-rules override: %s", err.Error())
+		return nil
+	}
+	if len(persist.PrependRules) > 0 {
+		// prepend without mutating the backing array of the original slice
+		merged := make([]string, 0, len(persist.PrependRules)+len(cfg.Rule))
+		merged = append(merged, persist.PrependRules...)
+		merged = append(merged, cfg.Rule...)
+		cfg.Rule = merged
+		log.Infoln("Prepend %d override rules", len(persist.PrependRules))
 	}
 
 	return nil
