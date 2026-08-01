@@ -227,17 +227,80 @@ class OverrideSettingsDesign(
 
             category(R.string.tailscale)
 
-            tailscaleProxyList(
-                value = configuration::appendProxies,
-                title = R.string.tailscale_proxies,
+            editableText(
+                value = configuration.tailscale::name,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_field_name,
+                placeholder = R.string.disabled,
+                empty = R.string.disabled,
+            )
+
+            editableText(
+                value = configuration.tailscale::authKey,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_field_auth_key,
+                placeholder = R.string.dont_modify,
+                empty = R.string.disabled,
+            )
+
+            editableText(
+                value = configuration.tailscale::hostname,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_field_hostname,
+                placeholder = R.string.dont_modify,
+                empty = R.string.disabled,
+            )
+
+            editableText(
+                value = configuration.tailscale::controlUrl,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_field_control_url,
+                placeholder = R.string.dont_modify,
+                empty = R.string.disabled,
+            )
+
+            editableText(
+                value = configuration.tailscale::stateDir,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_field_state_dir,
+                placeholder = R.string.dont_modify,
+                empty = R.string.disabled,
+            )
+
+            editableText(
+                value = configuration.tailscale::exitNode,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_field_exit_node,
+                placeholder = R.string.dont_modify,
+                empty = R.string.disabled,
+            )
+
+            switch(
+                value = configuration.tailscale::routingEnabled,
+                title = R.string.tailscale_routing,
+                summary = R.string.tailscale_routing_summary,
+            )
+
+            editableText(
+                value = configuration.tailscale::groupName,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_group_name,
+                placeholder = R.string.dont_modify,
+                empty = R.string.default_,
+            )
+
+            editableTextList(
+                value = configuration.tailscale::domainSuffixes,
+                adapter = TextAdapter.String,
+                title = R.string.tailscale_domain_suffixes,
                 placeholder = R.string.dont_modify,
             )
 
-            tailscaleRouting(
-                configuration = configuration,
-                proxyNames = {
-                    configuration.appendProxies?.map { it.name } ?: emptyList()
-                },
+            editableTextList(
+                value = configuration.tailscale::ipCidrs,
+                adapter = TextAdapter.String,
+                title = R.string.tailscale_ip_cidrs,
+                placeholder = R.string.dont_modify,
             )
 
             category(R.string.dns)

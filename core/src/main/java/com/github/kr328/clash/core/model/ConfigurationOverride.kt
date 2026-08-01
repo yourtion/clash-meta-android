@@ -56,14 +56,8 @@ data class ConfigurationOverride(
     @SerialName("hosts")
     var hosts: Map<String, String>? = null,
 
-    @SerialName("append-proxies")
-    var appendProxies: List<TailscaleProxy>? = null,
-
-    @SerialName("append-proxy-groups")
-    var appendProxyGroups: List<TailscaleProxyGroup>? = null,
-
-    @SerialName("prepend-rules")
-    var prependRules: List<String>? = null,
+    @SerialName("tailscale")
+    var tailscale: Tailscale = Tailscale(),
 
     @SerialName("unified-delay")
     var unifiedDelay: Boolean? = null,
@@ -259,63 +253,27 @@ data class ConfigurationOverride(
     )
 
     /**
-     * A tailscale outbound proxy appended on top of the subscription proxies.
-     *
-     * Field names match mihomo's `proxies` entry keys (see TailscaleOption in
-     * adapter/outbound/tailscale.go). Only string and boolean values are used,
-     * so no polymorphic serialization is needed.
+     * Tailscale outbound + routing configuration, presented to the UI as flat
+     * single-node fields. Serialized via [TailscaleSerializer] into the three
+     * keys the kernel consumes: `append-proxies`, `append-proxy-groups` and
+     * `prepend-rules`. The proxy field names match mihomo's TailscaleOption
+     * (adapter/outbound/tailscale.go).
      */
-    @Serializable
-    data class TailscaleProxy(
-        @SerialName("name")
-        var name: String,
-
-        @SerialName("type")
-        val type: String = "tailscale",
-
-        @SerialName("hostname")
+    @Serializable(with = TailscaleSerializer::class)
+    data class Tailscale(
+        // --- proxy node fields (single node) ---
+        var name: String? = null,
         var hostname: String? = null,
-
-        @SerialName("auth-key")
         var authKey: String? = null,
-
-        @SerialName("control-url")
         var controlUrl: String? = null,
-
-        @SerialName("state-dir")
         var stateDir: String? = null,
-
-        @SerialName("ephemeral")
-        var ephemeral: Boolean? = null,
-
-        @SerialName("udp")
-        var udp: Boolean? = null,
-
-        @SerialName("accept-routes")
-        var acceptRoutes: Boolean? = null,
-
-        @SerialName("exit-node")
         var exitNode: String? = null,
 
-        @SerialName("exit-node-allow-lan-access")
-        var exitNodeAllowLanAccess: Boolean? = null,
-    )
-
-    /**
-     * A proxy-group appended on top of the subscription groups. Field names
-     * match mihomo's proxy-group entry keys. Only the subset needed for a
-     * Tailscale select group is exposed (name / type / proxies list).
-     */
-    @Serializable
-    data class TailscaleProxyGroup(
-        @SerialName("name")
-        var name: String,
-
-        @SerialName("type")
-        val type: String = "select",
-
-        @SerialName("proxies")
-        var proxies: List<String> = emptyList(),
+        // --- routing fields ---
+        var routingEnabled: Boolean = false,
+        var groupName: String? = null,
+        var domainSuffixes: List<String>? = null,
+        var ipCidrs: List<String>? = null,
     )
 
     override fun writeToParcel(parcel: Parcel, flags: Int) {
