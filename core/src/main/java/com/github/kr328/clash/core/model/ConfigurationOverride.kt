@@ -56,6 +56,9 @@ data class ConfigurationOverride(
     @SerialName("hosts")
     var hosts: Map<String, String>? = null,
 
+    @SerialName("tailscale")
+    var tailscale: Tailscale = Tailscale(),
+
     @SerialName("unified-delay")
     var unifiedDelay: Boolean? = null,
 
@@ -247,6 +250,29 @@ data class ConfigurationOverride(
 
         @SerialName("override-destination")
         var overrideDestination: Boolean? = null,
+    )
+
+    /**
+     * UI-facing flat representation of the tailscale override (single node +
+     * routing). Serialized as a plain `tailscale` object in the override JSON;
+     * the kernel-side patchTailscale processor (see
+     * core/.../config/process.go) expands it into proxies / proxy-groups /
+     * rules. Kept as a plain @Serializable so it rides through the Android
+     * Parcel (IPC) path correctly.
+     */
+    @Serializable
+    data class Tailscale(
+        // --- proxy node fields (single node) ---
+        var name: String? = null,
+        var hostname: String? = null,
+        var authKey: String? = null,
+        var controlUrl: String? = null,
+        var stateDir: String? = null,
+        var exitNode: String? = null,
+
+        // --- routing fields ---
+        var routingEnabled: Boolean = false,
+        var ipCidrs: List<String>? = null,
     )
 
     override fun writeToParcel(parcel: Parcel, flags: Int) {

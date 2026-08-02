@@ -225,6 +225,82 @@ class OverrideSettingsDesign(
                 placeholder = R.string.dont_modify,
             )
 
+            category(R.string.tailscale)
+
+            editableText(
+                value = configuration.tailscale::name,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_field_name,
+                placeholder = R.string.tailscale_not_configured,
+                empty = R.string.tailscale_not_configured,
+            )
+
+            editableText(
+                value = configuration.tailscale::authKey,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_field_auth_key,
+                placeholder = R.string.dont_modify,
+                empty = R.string.disabled,
+            )
+
+            editableText(
+                value = configuration.tailscale::hostname,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_field_hostname,
+                placeholder = R.string.dont_modify,
+                empty = R.string.disabled,
+            )
+
+            editableText(
+                value = configuration.tailscale::controlUrl,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_field_control_url,
+                placeholder = R.string.dont_modify,
+                empty = R.string.disabled,
+            )
+
+            editableText(
+                value = configuration.tailscale::stateDir,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_field_state_dir,
+                placeholder = R.string.dont_modify,
+                empty = R.string.disabled,
+            )
+
+            editableText(
+                value = configuration.tailscale::exitNode,
+                adapter = NullableTextAdapter.String,
+                title = R.string.tailscale_field_exit_node,
+                placeholder = R.string.dont_modify,
+                empty = R.string.disabled,
+            )
+
+            val tailscaleRoutingDeps: MutableList<Preference> = mutableListOf()
+
+            switch(
+                value = configuration.tailscale::routingEnabled,
+                title = R.string.tailscale_routing,
+                summary = R.string.tailscale_routing_summary,
+            ) {
+                listener = OnChangedListener {
+                    tailscaleRoutingDeps.forEach {
+                        it.enabled = configuration.tailscale.routingEnabled
+                    }
+                }
+            }
+
+            editableTextList(
+                value = configuration.tailscale::ipCidrs,
+                adapter = TextAdapter.String,
+                title = R.string.tailscale_ip_cidrs,
+                placeholder = R.string.tailscale_cidrs_hint,
+                configure = tailscaleRoutingDeps::add,
+            )
+
+            tailscaleRoutingDeps.forEach {
+                it.enabled = configuration.tailscale.routingEnabled
+            }
+
             category(R.string.dns)
 
             val dnsDependencies: MutableList<Preference> = mutableListOf()

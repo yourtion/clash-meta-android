@@ -19,6 +19,7 @@ import (
 var processors = []processor{
 	patchExternalController, // must before patchOverride, so we only apply ExternalController in Override settings
 	patchOverride,
+	patchTailscale, // expand override `tailscale` (single node + routing) into proxies/groups/rules
 	patchGeneral,
 	patchProfile,
 	patchDns,
@@ -39,6 +40,133 @@ func patchOverride(cfg *config.RawConfig, _ string) error {
 	}
 
 	return nil
+}
+
+// tailscaleOverride mirrors the flat `tailscale` object the Kotlin app writes
+// into the override JSON. json tags match the kotlinx serialization output
+// (property names, since the Kotlin data class has no @SerialName annotations).
+type tailscaleOverride struct {
+	Name           string   `json:"name,omitempty"`
+	Hostname       string   `json:"hostname,omitempty"`
+	AuthKey        string   `json:"authKey,omitempty"`
+	ControlURL     string   `json:"controlUrl,omitempty"`
+	StateDir       string   `json:"stateDir,omitempty"`
+	ExitNode       string   `json:"exitNode,omitempty"`
+	RoutingEnabled bool     `json:"routingEnabled"`
+	IpCidrs        []string `json:"ipCidrs"`
+}
+
+type tailscaleOverrideEnvelope struct {
+	Tailscale tailscaleOverride `json:"tailscale"`
+}
+
+// patchTailscale expands the override `tailscale` block into a proxy node, an
+// optional select group and prepend rules, all appended/prepended on top of the
+// subscription config. Keeping the expansion on the Go side lets the Kotlin
+// model stay a plain flat object (no custom serializer), which is safe for the
+// Android Parcel IPC path.
+func patchTailscale(cfg *config.RawConfig, _ string) error {
+	var envelope tailscaleOverrideEnvelope
+	if err := json.Unmarshal([]byte(ReadOverride(OverrideSlotPersist)), &envelope); err != nil {
+		log.Warnln("Apply tailscale override: %s", err.Error())
+		return nil
+	}
+	ts := envelope.Tailscale
+	if ts.Name == "" {
+		return nil
+	}
+
+	// 1. append the tailscale proxy node. Only non-empty option fields are set
+	// so mihomo applies its own defaults for the rest.
+	proxy := map[string]any{
+		"name": ts.Name,
+		"type": "tailscale",
+	}
+	if ts.Hostname != "" {
+		proxy["hostname"] = ts.Hostname
+	}
+	if ts.AuthKey != "" {
+		proxy["auth-key"] = ts.AuthKey
+	}
+	if ts.ControlURL != "" {
+		proxy["control-url"] = ts.ControlURL
+	}
+	if ts.StateDir != "" {
+		proxy["state-dir"] = ts.StateDir
+	}
+	if ts.ExitNode != "" {
+		proxy["exit-node"] = ts.ExitNode
+	}
+	cfg.Proxy = append(cfg.Proxy, proxy)
+	log.Infoln("Append tailscale proxy: %s", ts.Name)
+
+		// 2. optional select group + prepend rules routing tailnet traffic to it.
+		// The group name is fixed to "Tailscale" so the appended group, the rules
+		// and what the user sees in the proxy page always line up.
+		if ts.RoutingEnabled {
+			const groupName = "Tailscale"
+			cfg.ProxyGroup = append(cfg.ProxyGroup, map[string]any{
+				"name":   groupName,
+				"type":   "select",
+				"proxies": []string{ts.Name},
+			})
+
+			// Build the routing rules. They are prepended (highest priority) so
+			// tailnet traffic reaches the Tailscale group before the subscription's
+			// own rules or its MATCH fallback.
+			//
+			// CMFA forces fake-ip mode. mihomo returns a synthetic IP for a name,
+			// then maps it back to the host on the connection; rules then match on
+			// that host. Two rules cover tailnet access:
+			//  - DOMAIN-SUFFIX,ts.net: all tailnet FQDNs (nas.tail<hex>.ts.net).
+			//    Tailscale short names (e.g. "nas") are NOT supported: the tsnet
+			//    QueryDNS path does not append the MagicDNS search suffix, so they
+			//    cannot be resolved. Users must use full *.ts.net names or IPs.
+			//  - IP-CIDR 100.64.0.0/10: the CGNAT range tailscale allocates from.
+
+			// Default IP range: Tailscale allocates node IPs from the CGNAT block
+			// 100.64.0.0/10, which is identical for every tailnet.
+			ips := ts.IpCidrs
+			if len(ips) == 0 {
+				ips = []string{"100.64.0.0/10"}
+			}
+			rules := make([]string, 0, len(ips)+2)
+
+			// Cover all tailnet FQDNs (*.ts.net) automatically. Every tailnet
+			// domain is of the form tail<hex>.ts.net, so this one suffix makes
+			// full names work with no user configuration.
+			rules = append(rules, "DOMAIN-SUFFIX,ts.net,"+groupName)
+
+			// Direct IP access into the tailnet.
+			for _, c := range ips {
+				rules = append(rules, "IP-CIDR,"+c+","+groupName+",no-resolve")
+			}
+		if len(rules) > 0 {
+			merged := make([]string, 0, len(rules)+len(cfg.Rule))
+			merged = append(merged, rules...)
+			merged = append(merged, cfg.Rule...)
+			cfg.Rule = merged
+		}
+
+		// Note: the +.ts.net fake-ip filter is added in patchDns (below), not
+		// here, because patchDns runs AFTER patchTailscale and would otherwise
+		// reset cfg.DNS (including FakeIPFilter) for subscriptions that don't
+		// enable their own DNS.
+
+		log.Infoln("Apply tailscale routing: group=%s rules=%d", groupName, len(rules))
+	}
+
+	return nil
+}
+
+// containsString reports whether s is in list.
+func containsString(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
 
 func patchExternalController(cfg *config.RawConfig, _ string) error {
@@ -79,6 +207,20 @@ func patchDns(cfg *config.RawConfig, _ string) error {
 
 	if cfg.ClashForAndroid.AppendSystemDNS {
 		cfg.DNS.NameServer = append(cfg.DNS.NameServer, "system://")
+	}
+
+	// Ensure *.ts.net stays on real DNS when tailscale routing is enabled, so
+	// tailnet FQDNs can be resolved by the registered tailscale:// DNS transport
+	// instead of getting a fake-ip. This runs after the default/reset block above
+	// so it survives the DNS replacement for subscriptions without their own DNS.
+	var tsEnvelope tailscaleOverrideEnvelope
+	if json.Unmarshal([]byte(ReadOverride(OverrideSlotPersist)), &tsEnvelope) == nil {
+		if tsEnvelope.Tailscale.Name != "" && tsEnvelope.Tailscale.RoutingEnabled {
+			const tsFilter = "+.ts.net"
+			if !containsString(cfg.DNS.FakeIPFilter, tsFilter) {
+				cfg.DNS.FakeIPFilter = append(cfg.DNS.FakeIPFilter, tsFilter)
+			}
+		}
 	}
 
 	return nil
